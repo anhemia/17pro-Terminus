@@ -46,7 +46,8 @@ static NSString *DemoLogPath(void)
 {
     self = [super initWithNibName:nil bundle:nil];
     if (self) {
-        self.title = @"Demo";
+        self.title = [NSBundle.mainBundle
+            objectForInfoDictionaryKey:@"CFBundleDisplayName"] ?: @"17pro-poc";
     }
     return self;
 }

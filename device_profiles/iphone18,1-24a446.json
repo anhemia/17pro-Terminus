@@ -67,6 +67,9 @@
     "kwrite": "KWRITE PASS size=0xd unaligned=1 cross_qword=1 neighbors=preserved restore=exact",
     "bulk": "KBULK PROBE PASS magic=0xfeedfacf repeated=1 qword_write=1 qword_restore=1 buffer_write=1 buffer_restore=1 windows=38 pointer_restored=1 ack_restored=1 controls_rearmed=1",
     "bulk_log_sha256": "f5bbaf7f8dd391ef2b31e9d6dfb4365a45b067cd7222cb18cdb7d711c8692a68",
+    "remote_call_demo": "PASS: RC DUO CALL overlay=PASS; RC DUO PASS function=remote-call pid=37; RemoteCall overall=PASS; demo exit code 0",
+    "remote_call_log_sha256": "ef883878d10d25e3cd86a9efbf971796dddf7632910cdf6b8fe72d88c0c8b557",
+    "remote_call_reboot_required": true,
     "observed_panic": false
   },
   "templates_validated": true

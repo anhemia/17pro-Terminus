@@ -126,7 +126,8 @@ I/O proof and acknowledged bulk session were all verified on the exact build.
 
 The `iPhone18,1` / `24A446` profile is runtime-validated on iPhone 17 Pro for
 KASLR recovery, mapped kernel read/write, exact restoration and the
-acknowledged bulk session on the exact build. The profile-specific scratch
+acknowledged bulk session and SpringBoard RemoteCall demo on the exact build.
+The profile-specific scratch
 window is the final 0x3000 bytes of the IOMobileGraphics trace ring; its
 zero-device carrier needs an explicit subtype retarget from the shipped
 `zero_h18_template.hwx` seed. See [the exact-build guide](docs/IPHONE18_1_24A446.md).

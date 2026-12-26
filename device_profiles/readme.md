@@ -10,8 +10,8 @@ between profile rows.
 ## Runtime-validated ports
 
 - `iPhone18,1` / `24A446` (iPhone 17 Pro, iOS 27.0.1): mapped kernel
-  read/write and the acknowledged bulk session are runtime-validated on the
-  exact kernel and AppleH16ANEInterface artifacts recorded in the profile.
-  The port author separately reports the SpringBoard RemoteCall overlay; it
-  was not re-run in the KRW/bulk validation pass. This is not a root,
-  persistence, SPTM-bypass, or complete-jailbreak claim.
+  read/write, the acknowledged bulk session and the SpringBoard RemoteCall
+  overlay are runtime-validated on the exact kernel and AppleH16ANEInterface
+  artifacts recorded in the profile. RemoteCall cleanup is boot-scoped and
+  requires a reboot. This is not a root, persistence, SPTM-bypass, or
+  complete-jailbreak claim.

@@ -17,3 +17,6 @@ typedef NS_ENUM(NSInteger, DemoPhase) {
 /// overlay demo.  Executes on a background queue; the block is called on that
 /// queue and must hop to the main queue itself.
 void RemoteCallRun(void (^phase)(DemoPhase phase));
+
+/// Writes one line to Documents/Demo.log and mirrors it through NSLog.
+FOUNDATION_EXPORT void DemoLog(NSString *line);

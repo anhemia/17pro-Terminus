@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-// UI phases reported to SwiftUI. Keep in sync with content_view.swift.
+// UI phases reported to the Demo view controller.
 typedef NS_ENUM(NSInteger, DemoPhase) {
     DemoPhaseIdle = 0,
     DemoPhaseKASLR = 1,

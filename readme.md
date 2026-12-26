@@ -1,144 +1,96 @@
-# Terminus
+# Terminus for iPhone 17 Pro
 
-Terminus is an Apple Neural Engine kernel read/write primitive supporting iOS
-27.0 through 27.2.1. It uses exact machine/build profiles to resolve KASLR,
-prepare the required ANE models and expose serialized kernel buffer I/O, and
-has been tested on the device/build pairs listed below. iOS 26.x and iOS 18.x
-are not susceptible to this bug.
+This is a fork of [Revealer-team/Terminus](https://github.com/Revealer-team/Terminus).
+It adds support for **iPhone 17 Pro (`iPhone18,1`) on iOS 27.0.1 (build `24A446`)**, including a Demo PoC.
 
-The repository also includes a demo that uses Terminus to demonstrate
-RemoteCall access to and interaction with SpringBoard.
+This fork covers one exact device and build. Other targets belong to the upstream project and are unchanged. See [Credits and License](#credits-and-license).
 
-## ANE parser bug
+## What was added for the iPhone 17 Pro port
 
-ANE models describe their inputs and outputs as numbered planes. As of iOS
-27.2.1, the HWX parser trusted the plane ID supplied by each `PlanarMap`
-through property `0x581`, even though only values 0 through 3 were valid. It
-then used that number as an index into temporary stack and heap tables. A much
-larger ID could therefore make the parser read or overwrite 32-bit values
-outside those tables.
+- **Exact target profile** (`sources/krw/target_profile.m`): the
+  `iphone18,1-24A446-kaslr` row with addresses from the exact 24A446
+  kernelcache and AppleH16ANEInterface, including the hostVMInfo64 and
+  bulk/ack cache slots.
+- **ANE carrier retargeting** (`sources/krw/krw.m`): a
+  `retargetableH18Seed` path permits the shipped `zero_h18_template.hwx`
+  (source HWX subtype 11) to be retargeted in memory to subtype 10 for this
+  profile. Read, write-max and exact-write carriers are retargeted from their
+  source subtype 7 to subtype 10.
+- **17 Pro ANE geometry**: read sink planes 237/238, context planes 251/252,
+  write planes 93/94, zero/redirect planes 105/106 and 103/104, zero map
+  count 2, `readPostObjectLinkOffset` 0x2710 and `exactBindVectorOffset`
+  0x160. The profile's writable scratch window is the final 0x3000 bytes of
+  the live IOMobileGraphics trace ring
+  (`0xfffffe000b995ee0`-`0xfffffe000b998ee0`).
+- **Demo PoC** (`demo/`): the iPhone18,1 target entry and RemoteCall offsets,
+  plus a UIKit interface named **17pro-poc** with a large **EXPLOIT** button
+  and a live, scrollable log view above it. `Documents/Demo.log` records UI
+  phases, KRW initialization, Duo connect/attach, error details and the
+  RemoteCall result. `--auto-run` is retained.
+- **Build compatibility**: the SwiftUI Demo was replaced with
+  `demo/app/demo_ui.m` because the Swift 6.0 compiler in Xcode 16.2 cannot
+  import the iOS 27 Swift interfaces. App icons are bundled as explicit PNGs
+  through `CFBundleIcons` (the 1024 source remains in
+  `demo/app/Assets.xcassets/AppIcon.appiconset/`).
+- **Validation records**: see
+  [docs/validation/iphone18,1-24a446/README.md](docs/validation/iphone18,1-24a446/README.md).
 
-Terminus arranges otherwise valid HWX graphs so those misplaced writes become
-useful zero and unsigned-max kernel stores. It combines them with a normal
-kernel copyout path to provide the read/write primitive below.
+## Build and run
 
-Apple fixed the issue in iOS 27.3 beta 1 (`24C5037i`) by rejecting plane IDs
-above 3 before they reach the vulnerable code.
+The exact-build kernelcache is **not committed**. For offline KASLR recovery,
+place the iPhone17 Pro 24A446 kernelcache in the Demo app bundle as:
 
-## Primitive
+```text
+kernelcache.iphone18,1-24A446-kaslr
+```
 
-Terminus uses ANE operations to redirect a `host_statistics64` cache for
-kernel reads and to compose kernel writes. It restores the affected cache
-state before returning to the caller. H12 targets can keep an acknowledged
-bulk session open for repeated operations. The public API is in
-[krw.h](sources/krw/krw.h).
+Build the Demo without signing first:
 
-On iPad mini (A17 Pro), `iPad16,1`, and iPhone SE (2nd generation),
-`iPhone12,8`, with build `24B156`, `krw_init` uses ANE to set up one Unix
-socket. The kernel manages its receive queue. Terminus then waits for ANE
-work to finish. Later `krw_kreadbuf` and `krw_kwritebuf`
-calls use the socket without loading an ANE model. Each socket call accesses
-at most eight bytes within one 16 KiB kernel page. Writes check the copied
-bytes. If a step fails, they try to restore the original bytes. One public
-write is limited to 1 MiB. The caller must supply a mapped kernel address.
+```sh
+xcodebuild -project demo/Demo.xcodeproj \
+  -target Demo -configuration Release -sdk iphoneos27.0 \
+  CODE_SIGNING_ALLOWED=NO build
+```
 
-For these targets, build with `ARCHS=arm64e`. `RUN TESTS` or `--auto` checks
-a kernel read and an eight-byte write and restore, makes 128 more reads after
-ANE stops, and calls `krw_deinit`. Deinitialization restores the socket queue
-and releases both file descriptors and the locked app page. Five earlier
-physical-device runs passed 50,000 reads and 2,500 write-and-restore cycles
-in total, with no reported operation or cleanup failure. These five runs do
-not measure long-term reliability. The iPhone SE socket route uses addresses
-verified in its exact kernelcache.
+Use your own Apple signing identity and provisioning profile, and set
+`PRODUCT_BUNDLE_IDENTIFIER` to an App ID allowed by that profile. No signed
+IPA or provisioning profile is included in this repository. The detailed
+build, signing and troubleshooting notes are in
+[docs/IPHONE18_1_24A446.md](docs/IPHONE18_1_24A446.md).
 
-### How the stable carrier works
+On the device, open **17pro-poc**, press **EXPLOIT**, and leave the app
+running until it reports `done!`. The RemoteCall overlay remains on the
+SpringBoard after the app exits. Cleanup is boot-scoped: **reboot the device
+before another test**.
 
-During `krw_init`, ANE finds the app's socket and the kernel address that
-maps the same physical memory as one locked 16 KiB app page. The app puts a
-synthetic `mbuf` header, the metadata for a socket message, on that page.
-One ANE write points the kernel-owned receive queue's tail at this header.
-Terminus then stops ANE.
+## Validation
 
-For each chunk, the app sets the header's data address to a mapped kernel
-address supplied by the caller. `recv(MSG_PEEK)` copies up to eight bytes
-from that address; `send` copies up to eight bytes to it. Writes are read
-back, with a restore attempt on failure. `krw_deinit` restores the queue,
-closes the sockets, and unlocks and unmaps the page.
+The following passed on the exact iPhone17 Pro / 24A446 target:
 
-## Demo
+- KASLR recovery and `KRW_API INIT ready`
+- Kernel read (`KREAD PASS 0xfffffe0053ab0400 -> 0x14000a24d503409f`)
+- Unaligned, cross-qword kernel write with neighbor preservation and exact
+  restore (`KWRITE PASS`, `CLEAN_WRITE PASS`)
+- Acknowledged bulk read/write/restore (`KBULK PROBE PASS`)
+- SpringBoard RemoteCall (`RC DUO PASS`, `RC DUO CALL overlay=PASS`,
+  `RemoteCall overall=PASS`)
 
-`Demo` contains a SpringBoard remote-call demonstration built on
-Terminus. It installs an animated overlay that remains active after Demo exits.
-Reboot before retrying if `Documents/bulk_session.open` survives a run.
+The selected success logs are in
+[docs/validation/iphone18,1-24a446/](docs/validation/iphone18,1-24a446/).
+This is a research demonstration, not a complete jailbreak, root, persistence,
+AMFI bypass or SPTM bypass.
 
-## KASLR slide recovery
+## Credits and License
 
-Terminus now recovers the slide from freed kernel-stack pages. A truncated
-LZFSE `bvxn` stream makes a sandboxed compressed-file read return pages that
-the decompressor did not initialize. The resolver grooms freed kernel stacks,
-recognizes frame chains, and votes their saved return addresses against the
-exact kernelcache. It publishes a slide only when the leading vote has at
-least 12 distinct return addresses and twice the runner-up's support.
-
-This is the repository's sole KASLR resolver. On a cold run, Terminus uses the
-vendored `libgrabkernel2` path to download the current machine/build
-kernelcache from Apple's firmware CDN and caches it under the app's Caches
-directory. A bundled `kernelcache.<profile>` or `kernelcache` resource can be
-used for offline runs. In either case the resolver checks the kernel UUID (or
-the running `kern.version` when UUID access is restricted) and then checks the
-static kernel base against the exact Terminus target profile.
-
-The LZFSE disclosure is fixed in iOS 27.3. Terminus's supported 27.0 through
-27.2.1 builds remain in range; a fixed build fails closed after the trigger
-stops returning pages.
-
-## Device support
-
-Support is tied to an exact device and OS build, not an iOS version alone.
-Terminus has been tested on these device/build pairs:
-
-| Device | iOS version | Build |
-| --- | --- | --- |
-| iPad mini (A17 Pro, `iPad16,1`) | 27.2.1 | `24B156` |
-| iPhone 11 (`iPhone12,1`) | 27.2.1 | `24B156` |
-| iPhone 11 Pro (`iPhone12,3`) | 27.2.1 | `24B156` |
-| iPhone SE (2nd generation, `iPhone12,8`) | 27.0.1 | `24A446` |
-| iPhone SE (2nd generation, `iPhone12,8`) | 27.2.1 | `24B156` |
-| iPhone 17 Pro (`iPhone18,1`) | 27.0.1 | `24A446` |
-| iPhone 18 Pro (`iPhone19,2`) | 27.0.1 | `24A446` |
-| iPhone Duo (`iPhone19,4`) | 27.1 | `24A94425` |
-
-Bringing up a target means deriving its kernel addresses, scratch and copyout
-layout, ANE subtype and plane geometry, then adapting native HWX carriers and
-validating their reads, writes and cleanup on hardware. Derivation records are
-kept in [device_profiles](device_profiles/), with the supporting profile and
-model-building helpers in [tools](tools/).
-
-Those details can differ between devices on the same release and between
-builds for the same device. Model admission varies as well: some targets load
-precompiled carriers directly, while others require a compiler-created clone.
-Profiles and models are never assumed portable, and unknown combinations fail
-before ANE initialization.
-
-The `iPhone19,2` / `24A446` profile is runtime-validated on iPhone 18 Pro. Its
-`arm64e.x1` kernel layout, H18 carrier planes, scratch window, standard kernel
-I/O proof and acknowledged bulk session were all verified on the exact build.
-
-The `iPhone18,1` / `24A446` profile is runtime-validated on iPhone 17 Pro for
-KASLR recovery, mapped kernel read/write, exact restoration and the
-acknowledged bulk session and SpringBoard RemoteCall demo on the exact build.
-The profile-specific scratch
-window is the final 0x3000 bytes of the IOMobileGraphics trace ring; its
-zero-device carrier needs an explicit subtype retarget from the shipped
-`zero_h18_template.hwx` seed. See [the exact-build guide](docs/IPHONE18_1_24A446.md).
-
-## Credits
+This fork exists because of the **[Revealer-team/Terminus](https://github.com/Revealer-team/Terminus)**
+project. All original Terminus code, the ANE exploit, HWX carrier work, kernel
+read/write API and RemoteCall research belong to its authors and contributors.
+The full original instructions live at the upstream repository.
 
 - [0xjohnny](https://x.com/0xjohnny) for developing the ANE kernel exploit.
 - [@ecc521](https://x.com/ecc521) for the freed-page KASLR slide resolver.
 - [forcequit](https://x.com/forcequitOS) for the RemoteCall work.
-- [htrowii](https://x.com/htrowii) for ANE research that helped exploit the
-  bug.
+- [htrowii](https://x.com/htrowii) for ANE research that helped exploit the bug.
 - [weezerOSINT](https://x.com/weezerOSINT) for facilitating the team effort
   and creating [Zword](https://github.com/sai2fast/zword), used for high-speed
   reverse engineering.
@@ -154,6 +106,6 @@ zero-device carrier needs an explicit subtype retarget from the shipped
 - [Dopamine](https://github.com/opa334/Dopamine) by opa334.
 - [libkrw](https://github.com/Siguza/libkrw) by Siguza.
 
-## License
-
-Terminus is licensed under the GNU General Public License 3.0, with exceptions to [Dopamine](https://github.com/opa334/Dopamine) and any **open-source, MIT licensed** forks derived from Dopamine.
+Terminus is licensed under the GNU General Public License 3.0, with exceptions
+to [Dopamine](https://github.com/opa334/Dopamine) and any **open-source, MIT
+licensed** forks derived from Dopamine. See [LICENSE.txt](LICENSE.txt).

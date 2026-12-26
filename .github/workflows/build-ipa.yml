@@ -1,0 +1,49 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode / SDK versions
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphone
+
+      - name: Build Demo (unsigned)
+        run: |
+          xcodebuild -project demo/Demo.xcodeproj \
+            -target Demo \
+            -configuration Release \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | xcpretty || true
+
+      - name: Find built app
+        id: find
+        run: |
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -type d -name "Demo.app" | head -n 1)
+          echo "app_path=$APP" >> "$GITHUB_OUTPUT"
+          ls -la "$APP"
+
+      - name: Package IPA
+        run: |
+          mkdir -p build/Payload
+          cp -r "${{ steps.find.outputs.app_path }}" build/Payload/
+          cd build
+          zip -qry Terminus-unsigned.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Terminus-unsigned-ipa
+          path: build/Terminus-unsigned.ipa
